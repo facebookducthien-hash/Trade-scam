@@ -1,0 +1,99 @@
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+-- CONFIGURABLE PARAMETERS
+local AIM_KEY = Enum.KeyCode.Q
+local FOV = 120 -- Field of View in degrees
+local SMOOTHING = 0.15 -- Aim smoothing factor (0 = instant, 1 = very smooth)
+local PRIORITIZE_HEAD = true
+local VISIBILITY_CHECK = true
+autoaimEnabled = false
+
+-- TARGETING ALGORITHMS
+function calculateFOV(position)
+    local screenPoint, visible = Workspace.CurrentCamera:WorldToScreenPoint(position)
+    local mouseLocation = Vector2.new(Mouse.X, Mouse.Y)
+    local targetLocation = Vector2.new(screenPoint.X, screenPoint.Y)
+    
+    return (mouseLocation - targetLocation).Magnitude, visible
+end
+
+function findOptimalTarget()
+    local closestTarget = nil
+    local smallestFOV = FOV
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local character = player.Character
+            local humanoid = character:FindFirstChildOfClass("Humanoid")
+            
+            if humanoid and humanoid.Health > 0 then
+                local targetPart = PRIORITIZE_HEAD and character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
+                
+                if targetPart then
+                    local fov, visible = calculateFOV(targetPart.Position)
+                    
+                    if visible or not VISIBILITY_CHECK then
+                        if fov < smallestFOV then
+                            smallestFOV = fov
+                            closestTarget = targetPart
+                        end
+                    end
+                end
+            end
+        end
+    end
+    
+    return closestTarget
+end
+
+-- AIMBOT CORE
+function smoothAim(targetPosition)
+    local camera = Workspace.CurrentCamera
+    local currentLook = camera.CFrame.LookVector
+    local targetLook = (targetPosition - camera.CFrame.Position).Unit
+    
+    local smoothedLook = currentLook:Lerp(targetLook, SMOOTHING)
+    camera.CFrame = CFrame.lookAt(camera.CFrame.Position, camera.CFrame.Position + smoothedLook)
+end
+
+-- INPUT HANDLER
+UserInputService.InputBegan:Connect(function(input)
+    if input.KeyCode == AIM_KEY then
+        autoaimEnabled = true
+        
+        while autoaimEnabled and RunService.RenderStepped:Wait() do
+            local target = findOptimalTarget()
+            if target then
+                smoothAim(target.Position)
+            end
+        end
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.KeyCode == AIM_KEY then
+        autoaimEnabled = false
+    end
+end)
+
+-- STEALTH ENHANCEMENTS
+function antiDetection()
+    -- Randomize FOV slightly to avoid pattern detection
+    spawn(function()
+        while wait(math.random(5, 15)) do
+            FOV = math.random(110, 130)
+        end
+    end)
+    
+    -- Mimic human-like mouse movement variance
+    SMOOTHING = 0.12 + math.random() * 0.08
+end
+
+
